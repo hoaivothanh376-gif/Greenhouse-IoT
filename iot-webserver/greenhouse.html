@@ -1,0 +1,1585 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Hệ thống giám sát nhà kính</title>
+
+    <!-- MQTT + Chart.js -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #eef2f7;
+            color: #1f2937;
+        }
+
+        header {
+            background: #1f2937;
+            color: white;
+            text-align: center;
+            padding: 28px 20px;
+        }
+
+        header h1 {
+            margin: 0 0 10px;
+            font-size: 30px;
+        }
+
+        #status {
+            font-size: 17px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 30px auto;
+            padding: 0 20px;
+        }
+
+        .panel {
+            background: white;
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 24px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+        }
+
+        .connection {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(250px, 1fr));
+            gap: 10px 25px;
+        }
+
+        .connection p {
+            margin: 5px 0;
+        }
+
+        /* =========================
+           SENSOR CARDS
+        ========================= */
+
+        .cards {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(230px, 1fr));
+            gap: 20px;
+            margin-bottom: 24px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 18px;
+            padding: 25px;
+            text-align: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+        }
+
+        .icon {
+            font-size: 42px;
+        }
+
+        .label {
+            color: #6b7280;
+            font-size: 18px;
+            margin: 10px 0;
+        }
+
+        .value {
+            font-size: 38px;
+            font-weight: bold;
+        }
+
+        .unit {
+            font-size: 17px;
+            color: #6b7280;
+        }
+
+        /* =========================
+           DEVICE STATUS
+        ========================= */
+
+        .device-grid {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+
+        .device-card {
+            background: #f8fafc;
+            border-radius: 14px;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .device-icon {
+            font-size: 35px;
+            margin-bottom: 8px;
+        }
+
+        .device-name {
+            font-size: 17px;
+            color: #6b7280;
+            margin-bottom: 10px;
+        }
+
+        .device-status {
+            font-size: 22px;
+            font-weight: bold;
+        }
+
+        .on {
+            color: #16a34a;
+        }
+
+        .off {
+            color: #6b7280;
+        }
+
+        /* =========================
+           STATISTICS
+        ========================= */
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+        }
+
+        .stat {
+            background: #f8fafc;
+            border-radius: 12px;
+            padding: 16px;
+        }
+
+        .stat-title {
+            color: #6b7280;
+            font-size: 14px;
+            margin-bottom: 6px;
+        }
+
+        .stat-value {
+            font-size: 22px;
+            font-weight: bold;
+        }
+
+        /* =========================
+           CHARTS
+        ========================= */
+
+        .charts {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 24px;
+        }
+
+        .chart-card {
+            background: white;
+            border-radius: 16px;
+            padding: 22px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+        }
+
+        .chart-card h2 {
+            margin: 0 0 15px;
+            font-size: 20px;
+        }
+
+        .chart-wrap {
+            position: relative;
+            height: 330px;
+        }
+
+        /* ĐỒNG HỒ ĐO Ở ĐẦU TRANG */
+        .gauge-card {
+            background: white;
+            border-radius: 18px;
+            padding: 15px 12px 18px;
+            text-align: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+            min-width: 0;
+        }
+
+        .gauge-card h2 {
+            font-size: 18px;
+            min-height: 44px;
+            margin: 5px 0 0;
+        }
+
+        .gauge-wrap {
+            position: relative;
+            width: 100%;
+            height: 205px;
+            margin: 0 auto;
+        }
+
+        .gauge-wrap > div {
+            width: 100%;
+            height: 100%;
+        }
+
+        .gauge-center {
+            position: static;
+            width: 100%;
+            margin: 0 auto 2px;
+            text-align: center;
+            pointer-events: none;
+        }
+
+        .gauge-number {
+            font-size: 27px;
+            line-height: 1.1;
+            font-weight: bold;
+            color: #1f2937;
+            white-space: nowrap;
+        }
+
+        .gauge-caption {
+            margin-top: 3px;
+            color: #6b7280;
+            font-size: 12px;
+            line-height: 1.25;
+            white-space: nowrap;
+        }
+
+        .gauge-status {
+            font-size: 13px;
+            font-weight: 700;
+            margin-top: 3px;
+            min-height: 18px;
+            line-height: 1.25;
+        }
+
+        /* Gauge 3: thang đo độ ẩm đất dạng nhiệt kế đứng */
+        .soil-level-gauge {
+            --soil-level: 0%;
+            height: 190px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        .soil-thermometer {
+            position: relative;
+            width: 34px;
+            height: 158px;
+            border: 4px solid #cbd5e1;
+            border-radius: 20px;
+            background: #f8fafc;
+            box-shadow: inset 0 1px 4px rgba(15,23,42,.18), 0 2px 5px rgba(15,23,42,.10);
+            overflow: visible;
+        }
+
+        .soil-zones {
+            position: absolute;
+            inset: 3px;
+            border-radius: 12px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .soil-zone { flex: 1; }
+        .soil-zone.too-wet { background: #dc3545; }
+        .soil-zone.normal { background: #facc15; }
+        .soil-zone.good { background: #0f9d75; }
+        .soil-zone.dry { background: #2563eb; }
+
+        .soil-pointer {
+            position: absolute;
+            z-index: 2;
+            left: 25px;
+            bottom: var(--soil-level);
+            width: 25px;
+            height: 4px;
+            background: #111827;
+            border-radius: 4px;
+            transform: translateY(50%);
+            transition: bottom .35s ease;
+        }
+
+        .soil-pointer::after {
+            content: "";
+            position: absolute;
+            right: -2px;
+            top: -5px;
+            width: 11px;
+            height: 11px;
+            background: #fff;
+            border: 3px solid #111827;
+            border-radius: 50%;
+        }
+
+        .soil-scale-labels {
+            position: absolute;
+            left: calc(50% + 28px);
+            height: 158px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            color: #64748b;
+            font-size: 10px;
+            padding: 1px 0;
+        }
+
+        /* Gauge 4: hai trạng thái rời biệt TỐI / SÁNG */
+        .light-state-gauge {
+            height: 190px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 16px;
+            padding: 8px 12px;
+        }
+
+        .light-state-track {
+            position: relative;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            width: min(100%, 230px);
+            height: 58px;
+            padding: 6px;
+            border-radius: 18px;
+            background: #e2e8f0;
+            gap: 6px;
+        }
+
+        .light-state-segment {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 800;
+            color: #fff;
+            opacity: .42;
+            transition: opacity .25s ease, transform .25s ease, box-shadow .25s ease;
+        }
+
+        .light-state-segment.dark { background: #1e3a8a; }
+        .light-state-segment.bright { background: #eab308; color: #422006; }
+        .light-state-gauge.is-dark .dark,
+        .light-state-gauge.is-bright .bright {
+            opacity: 1;
+            transform: translateY(-3px);
+            box-shadow: 0 5px 12px rgba(15,23,42,.2);
+        }
+
+        .light-state-symbol {
+            font-size: 42px;
+            line-height: 1;
+            color: #64748b;
+        }
+
+        .light-state-gauge.is-dark .light-state-symbol { color: #1e3a8a; }
+        .light-state-gauge.is-bright .light-state-symbol { color: #ca8a04; }
+
+        .gauge-legend {
+            font-size: 11px;
+            color: #6b7280;
+            line-height: 1.5;
+            margin-top: 3px;
+        }
+
+        .config-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:16px; }
+        .config-device { border:1px solid #e5e7eb; border-radius:12px; padding:16px; background:#f9fafb; }
+        .config-device h3 { margin:0 0 12px; }
+        .config-field { display:grid; grid-template-columns:1fr 100px; align-items:center; gap:10px; margin:10px 0; }
+        .config-field input { width:100%; padding:9px; border:1px solid #cbd5e1; border-radius:8px; font:inherit; }
+        .config-derived { font-size:13px; line-height:1.6; color:#475569; min-height:58px; }
+        .config-actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; }
+        .config-actions button, .lamp-mode-actions button { border:0; border-radius:9px; padding:11px 16px; cursor:pointer; font-weight:700; }
+        .lamp-control { margin-top:18px; }
+        .lamp-mode-actions { display:flex; gap:10px; flex-wrap:wrap; margin:12px 0; }
+        .lamp-mode-actions button:disabled { opacity:.45; cursor:not-allowed; }
+        #lampControlStatus, .actuator-control-status { margin:10px 0 0; color:#334155; font-weight:600; }
+        .primary-btn { background:#166534; color:#fff; }
+        .secondary-btn { background:#e2e8f0; color:#1e293b; }
+        #configStatus { margin-top:12px; padding:12px; background:#f1f5f9; border-radius:9px; white-space:pre-wrap; }
+        .config-note { color:#64748b; font-size:13px; line-height:1.5; }
+
+        /* =========================
+           HISTORY
+        ========================= */
+
+        .history-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-bottom: 15px;
+        }
+
+        .buttons {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            border: none;
+            border-radius: 8px;
+            padding: 10px 14px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .export-btn {
+            background: #2563eb;
+            color: white;
+        }
+
+        .clear-btn {
+            background: #dc2626;
+            color: white;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 850px;
+        }
+
+        th {
+            background: #1f2937;
+            color: white;
+            padding: 12px;
+            text-align: center;
+        }
+
+        td {
+            padding: 11px;
+            text-align: center;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        tr:hover {
+            background: #f8fafc;
+        }
+
+        .table-container {
+            overflow-x: auto;
+        }
+
+        .empty {
+            text-align: center;
+            color: #6b7280;
+            padding: 20px;
+        }
+
+        footer {
+            text-align: center;
+            color: #6b7280;
+            padding: 25px;
+        }
+
+        @media (max-width: 600px) {
+
+            header h1 {
+                font-size: 24px;
+            }
+
+            .value {
+                font-size: 32px;
+            }
+
+            .chart-wrap {
+                height: 260px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+
+    <h1>🌱 Hệ thống giám sát nhà kính</h1>
+
+    <div id="status">
+        🔴 MQTT: Mất kết nối
+    </div>
+
+</header>
+
+<div class="container">
+
+    <!-- ======================================================
+         CONNECTION
+    ======================================================= -->
+
+    <div class="panel connection">
+
+        <p>
+            <b>Máy chủ MQTT:</b>
+            <span id="brokerText">
+                10.49.151.33:9001
+            </span>
+        </p>
+
+        <p>
+            <b>Chủ đề MQTT:</b>
+            lab/sensor
+        </p>
+
+        <p>
+            <b>Thiết bị:</b>
+            <span id="device">--</span>
+        </p>
+
+        <p>
+            <b>Cập nhật lần cuối:</b>
+            <span id="lastUpdate">--</span>
+        </p>
+
+    </div>
+
+    <!-- ======================================================
+         SENSOR VALUES
+    ======================================================= -->
+
+    <div class="cards">
+
+        <!-- ĐỒNG HỒ NHIỆT ĐỘ -->
+        <div class="gauge-card">
+            <h2>🌡️ Nhiệt độ</h2>
+                <div class="gauge-center">
+                    <div class="gauge-number"><span id="gaugeTemperature">--</span> °C</div>
+                    <div class="gauge-caption">Thang đo: 0–50 °C</div>
+                    <div class="gauge-status" id="temperatureGaugeStatus">Chưa có dữ liệu</div>
+                </div>
+                        <div class="gauge-wrap">
+                <div id="temperatureGauge" role="img" aria-label="Đồng hồ đo nhiệt độ"></div>
+
+            </div>
+        </div>
+
+        <!-- ĐỒNG HỒ ĐỘ ẨM KHÔNG KHÍ -->
+        <div class="gauge-card">
+            <h2>💧 Độ ẩm không khí</h2>
+                <div class="gauge-center">
+                    <div class="gauge-number"><span id="gaugeHumidity">--</span> %</div>
+                    <div class="gauge-caption">Thang đo: 0–100%</div>
+                    <div class="gauge-status" id="humidityGaugeStatus">Chưa có dữ liệu</div>
+                </div>
+                        <div class="gauge-wrap">
+                <div id="humidityGauge" role="img" aria-label="Đồng hồ đo độ ẩm không khí"></div>
+
+            </div>
+        </div>
+
+        <!-- ĐỒNG HỒ ĐỘ ẨM ĐẤT -->
+        <div class="gauge-card">
+            <h2>🌱 Độ ẩm đất</h2>
+                <div class="gauge-center">
+                    <div class="gauge-number"><span id="gaugeSoil">--</span> %</div>
+                    <div class="gauge-caption">Thang đo: 0–100%</div>
+                    <div class="gauge-status" id="soilGaugeStatus">Chưa có dữ liệu</div>
+                </div>
+                        <div class="gauge-wrap">
+                <div id="soilGauge" class="soil-level-gauge" role="img" aria-label="Thang đo độ ẩm đất từ 0 đến 100 phần trăm">
+                    <div class="soil-thermometer">
+                        <div class="soil-zones">
+                            <div class="soil-zone too-wet"></div>
+                            <div class="soil-zone normal"></div>
+                            <div class="soil-zone good"></div>
+                            <div class="soil-zone dry"></div>
+                        </div>
+                        <div class="soil-pointer" id="soilPointer"></div>
+                    </div>
+                    <div class="soil-scale-labels"><span>100</span><span>70</span><span>35</span><span>0</span></div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- ĐỒNG HỒ TRẠNG THÁI ÁNH SÁNG SỐ -->
+        <div class="gauge-card">
+            <h2>☀️ Ánh sáng</h2>
+            <div class="gauge-center">
+                <div class="gauge-number"><span id="gaugeLightLabel">--</span></div>
+                <div class="gauge-caption">Cảm biến số: TỐI / SÁNG</div>
+                <div class="gauge-status" id="lightGaugeStatus">Chưa có dữ liệu</div>
+            </div>
+            <div class="gauge-wrap">
+                <div id="lightGauge" class="light-state-gauge" role="img" aria-label="Chỉ báo hai trạng thái tối và sáng">
+                    <div class="light-state-symbol" id="lightStateSymbol">☼</div>
+                    <div class="light-state-track">
+                        <div class="light-state-segment dark">TỐI</div>
+                        <div class="light-state-segment bright">SÁNG</div>
+                    </div>
+                </div>
+            </div>
+            <span id="light" hidden>--</span>
+        </div>
+
+    </div>
+
+    <!-- ======================================================
+         ACTUATOR STATUS
+    ======================================================= -->
+
+    <div class="panel">
+
+        <h2>⚙️ Trạng thái thiết bị</h2>
+
+        <div class="device-grid">
+
+            <!-- PUMP -->
+
+            <div class="device-card">
+
+                <div class="device-icon">
+                    💦
+                </div>
+
+                <div class="device-name">
+                    Máy bơm nước
+                </div>
+
+                <div
+                    id="pumpStatus"
+                    class="device-status off">
+                    --
+                </div>
+
+            </div>
+
+            <!-- FAN -->
+
+            <div class="device-card">
+
+                <div class="device-icon">
+                    🌀
+                </div>
+
+                <div class="device-name">
+                    Quạt
+                </div>
+
+                <div
+                    id="fanStatus"
+                    class="device-status off">
+                    --
+                </div>
+
+            </div>
+
+            <!-- MIST -->
+
+            <div class="device-card">
+
+                <div class="device-icon">
+                    🌫️
+                </div>
+
+                <div class="device-name">
+                    Máy phun sương
+                </div>
+
+                <div
+                    id="mistStatus"
+                    class="device-status off">
+                    --
+                </div>
+
+            </div>
+
+            <!-- LIGHT -->
+
+            <div class="device-card">
+
+                <div class="device-icon">
+                    💡
+                </div>
+
+                <div class="device-name">
+                    Đèn trồng cây
+                </div>
+
+                <div
+                    id="lampStatus"
+                    class="device-status off">
+                    --
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- ======================================================
+         CAU HINH NGUONG DIEU KHIEN
+    ======================================================= -->
+    <div class="panel" id="thresholdPanel">
+        <h2>⚙️ Cấu hình ngưỡng điều khiển</h2>
+        <p class="config-note">Các giá trị bên dưới là bản nháp trên trình duyệt cho đến khi ESP32 xác nhận đã áp dụng và lưu. Biên độ trễ giúp tránh relay bật/tắt liên tục khi cảm biến dao động gần ngưỡng.</p>
+        <div class="config-grid">
+            <div class="config-device">
+                <h3>🌫️ Máy phun sương</h3>
+                <div class="config-field"><label for="humidityTarget">Mục tiêu độ ẩm (%)</label><input id="humidityTarget" type="number" min="0" max="100" step="1" value="65"></div>
+                <div class="config-field"><label for="humidityDeadband">Biên độ trễ (điểm %)</label><input id="humidityDeadband" type="number" min="0" max="100" step="1" value="5"></div>
+                <div id="mistDerived" class="config-derived"></div>
+                <div class="lamp-mode-actions">
+                    <button class="primary-btn" id="mistAutoBtn" type="button">Chế độ TỰ ĐỘNG</button>
+                    <button class="secondary-btn" id="mistManualBtn" type="button">Chế độ THỦ CÔNG</button>
+                </div>
+                <div class="lamp-mode-actions">
+                    <button class="primary-btn" id="mistOnBtn" type="button" disabled>BẬT phun sương</button>
+                    <button class="secondary-btn" id="mistOffBtn" type="button" disabled>TẮT phun sương</button>
+                </div>
+                <p id="mistControlStatus" class="actuator-control-status" role="status">Đang chờ trạng thái từ ESP32.</p>
+            </div>
+            <div class="config-device">
+                <h3>🌀 Quạt</h3>
+                <div class="config-field"><label for="temperatureTarget">Mục tiêu nhiệt độ (°C)</label><input id="temperatureTarget" type="number" min="0" max="50" step="1" value="30"></div>
+                <div class="config-field"><label for="temperatureDeadband">Biên độ trễ (°C)</label><input id="temperatureDeadband" type="number" min="0" max="50" step="1" value="5"></div>
+                <div id="fanDerived" class="config-derived"></div>
+                <div class="lamp-mode-actions">
+                    <button class="primary-btn" id="fanAutoBtn" type="button">Chế độ TỰ ĐỘNG</button>
+                    <button class="secondary-btn" id="fanManualBtn" type="button">Chế độ THỦ CÔNG</button>
+                </div>
+                <div class="lamp-mode-actions">
+                    <button class="primary-btn" id="fanOnBtn" type="button" disabled>BẬT quạt</button>
+                    <button class="secondary-btn" id="fanOffBtn" type="button" disabled>TẮT quạt</button>
+                </div>
+                <p id="fanControlStatus" class="actuator-control-status" role="status">Đang chờ trạng thái từ ESP32.</p>
+            </div>
+            <div class="config-device">
+                <h3>💦 Máy bơm</h3>
+                <div class="config-field"><label for="soilTarget">Mục tiêu độ ẩm đất (%)</label><input id="soilTarget" type="number" min="0" max="100" step="1" value="30"></div>
+                <div class="config-field"><label for="soilDeadband">Biên độ trễ (điểm %)</label><input id="soilDeadband" type="number" min="0" max="100" step="1" value="5"></div>
+                <div id="pumpDerived" class="config-derived"></div>
+                <div class="lamp-mode-actions">
+                    <button class="primary-btn" id="pumpAutoBtn" type="button">Chế độ TỰ ĐỘNG</button>
+                    <button class="secondary-btn" id="pumpManualBtn" type="button">Chế độ THỦ CÔNG</button>
+                </div>
+                <div class="lamp-mode-actions">
+                    <button class="primary-btn" id="pumpOnBtn" type="button" disabled>BẬT máy bơm</button>
+                    <button class="secondary-btn" id="pumpOffBtn" type="button" disabled>TẮT máy bơm</button>
+                </div>
+                <p id="pumpControlStatus" class="actuator-control-status" role="status">Đang chờ trạng thái từ ESP32.</p>
+            </div>
+        </div>
+        <div class="config-actions">
+            <button class="primary-btn" id="applyConfigBtn" type="button">Gửi cấu hình đến ESP32</button>
+            <button class="secondary-btn" id="retryConfigBtn" type="button" disabled>Gửi lại cấu hình đang chờ</button>
+            <button class="secondary-btn" id="requestConfigBtn" type="button">Đọc cấu hình từ ESP32</button>
+        </div>
+        <div class="config-device lamp-control" id="lampControlPanel">
+            <h3>💡 Điều khiển đèn trồng cây</h3>
+            <p class="config-note">Tự động: ESP32 tự bật/tắt đèn theo cảm biến ánh sáng. Thủ công: đèn chỉ thay đổi khi bạn nhấn BẬT hoặc TẮT trên dashboard.</p>
+            <div class="lamp-mode-actions">
+                <button class="primary-btn" id="lampAutoBtn" type="button">Chế độ TỰ ĐỘNG</button>
+                <button class="secondary-btn" id="lampManualBtn" type="button">Chế độ THỦ CÔNG</button>
+            </div>
+            <div class="lamp-mode-actions">
+                <button class="primary-btn" id="lampOnBtn" type="button" disabled>BẬT đèn</button>
+                <button class="secondary-btn" id="lampOffBtn" type="button" disabled>TẮT đèn</button>
+            </div>
+            <p id="lampControlStatus" role="status">Đang chờ trạng thái điều khiển từ ESP32.</p>
+        </div>
+        <div id="configStatus" role="status">Chưa đọc được cấu hình đang hoạt động từ ESP32.</div>
+        <p class="config-note">Quy tắc: phun sương bật khi độ ẩm không khí thấp hơn (mục tiêu − biên độ trễ), tắt khi đạt mục tiêu. Quạt bật khi nhiệt độ cao hơn (mục tiêu + biên độ trễ), tắt khi giảm về mục tiêu. Bơm bật khi độ ẩm đất thấp hơn (mục tiêu − biên độ trễ), tắt khi đạt mục tiêu. Đèn có thể hoạt động ở chế độ tự động hoặc thủ công.</p>
+    </div>
+
+    <!-- ======================================================
+         CẤU HÌNH MẠNG
+    ======================================================= -->
+    <div class="panel">
+        <h2>📡 Cấu hình mạng</h2>
+        <p class="config-note">Quản lý kết nối Wi-Fi của thiết bị ESP32-S3.</p>
+        <div class="config-actions">
+            <button class="clear-btn" id="clearWifiBtn" type="button">Xóa Wi-Fi & Bật chế độ AP</button>
+        </div>
+        <p id="wifiControlStatus" class="actuator-control-status" role="status"></p>
+    </div>
+
+    <!-- ======================================================
+         STATISTICS
+    ======================================================= -->
+
+    <div class="panel">
+
+        <h2>📊 Thống kê</h2>
+
+        <p>
+            Thống kê được tính từ dữ liệu đo mà trình duyệt này nhận được.
+        </p>
+
+        <div class="stats-grid">
+
+            <div class="stat">
+                <div class="stat-title">
+                    Nhiệt độ trung bình
+                </div>
+
+                <div
+                    class="stat-value"
+                    id="avgTemp">
+                    --
+                </div>
+            </div>
+
+            <div class="stat">
+
+                <div class="stat-title">
+                    Độ ẩm không khí trung bình
+                </div>
+
+                <div
+                    class="stat-value"
+                    id="avgHum">
+                    --
+                </div>
+
+            </div>
+
+            <div class="stat">
+
+                <div class="stat-title">
+                    Độ ẩm đất trung bình
+                </div>
+
+                <div
+                    class="stat-value"
+                    id="avgSoil">
+                    --
+                </div>
+
+            </div>
+
+            <div class="stat">
+
+                <div class="stat-title">
+                    Số lần đo
+                </div>
+
+                <div
+                    class="stat-value"
+                    id="measurementCount">
+                    0
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- ======================================================
+         CHARTS
+    ======================================================= -->
+
+    <div class="charts">
+
+        <!-- TEMPERATURE -->
+
+        <div class="chart-card">
+
+            <h2>
+                🌡️ Lịch sử nhiệt độ
+            </h2>
+
+            <div class="chart-wrap">
+
+                <canvas id="temperatureChart"></canvas>
+
+            </div>
+
+        </div>
+
+        <!-- AIR HUMIDITY -->
+
+        <div class="chart-card">
+
+            <h2>
+                💧 Lịch sử độ ẩm không khí
+            </h2>
+
+            <div class="chart-wrap">
+
+                <canvas id="humidityChart"></canvas>
+
+            </div>
+
+        </div>
+
+        <!-- SOIL HUMIDITY -->
+
+        <div class="chart-card">
+
+            <h2>
+                🌱 Lịch sử độ ẩm đất
+            </h2>
+
+            <div class="chart-wrap">
+
+                <canvas id="soilChart"></canvas>
+
+            </div>
+
+        </div>
+
+        <!-- LIGHT -->
+
+        <div class="chart-card">
+
+            <h2>
+                ☀️ Lịch sử ánh sáng
+            </h2>
+
+            <div class="chart-wrap">
+
+                <canvas id="lightChart"></canvas>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<footer>
+
+    Hệ thống giám sát nhà kính ESP32-S3
+
+</footer>
+
+<script>
+    // ============================================================
+    // MQTT CONFIGURATION
+    // ============================================================
+  const isLocal =
+    window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1" ||
+    window.location.port === "3000";
+
+const MQTT_URL = isLocal
+    ? `ws://${window.location.hostname}:9001`
+    : "wss://trails-museum-buddy-teens.trycloudflare.com";
+
+const brokerSpan = document.getElementById("brokerText");
+
+if (brokerSpan) {
+    brokerSpan.innerText = isLocal
+        ? `${window.location.hostname}:9001`
+        : "wilson-liberty-pursuit-eos.trycloudflare.com (WSS)";
+}
+
+    const topic = "lab/sensor";
+    const MQTT_USERNAME = "user1";
+    const MQTT_PASSWORD = "123456";
+    const controlTopic = "lab/control";
+    const ackTopic = "lab/control/ack";
+    const stateTopic = "lab/control/state";
+    const getConfigTopic = "lab/control/get";
+    const CONFIG_TIMEOUT_MS = 5000;
+
+    let pendingConfig = null;
+    let pendingConfigTimer = null;
+    let activeConfig = null;
+    let lastConfigId = null;
+    let confirmedLightMode = null;
+    let confirmedLampState = null;
+    const confirmedActuators = {
+        mist: { mode: null, state: null },
+        fan: { mode: null, state: null },
+        pump: { mode: null, state: null }
+    };
+    let lastActuatorStateAt = 0;
+
+    console.log("Đang kết nối MQTT:", MQTT_URL);
+    const client = mqtt.connect(MQTT_URL, {
+        username: MQTT_USERNAME,
+        password: MQTT_PASSWORD,
+        reconnectPeriod: 3000,
+        connectTimeout: 10000,
+        clean: true
+    });
+
+    // ============================================================
+    // XỬ LÝ LỆNH XÓA WI-FI
+    // ============================================================
+    document.getElementById("clearWifiBtn")?.addEventListener("click", () => {
+        if (!confirm("Bạn có chắc chắn muốn xóa Wi-Fi của ESP32-S3 không? Thiết bị sẽ chuyển sang phát mạng Greenhouse-Setup.")) {
+            return;
+        }
+        
+        if (!client.connected) {
+            document.getElementById("wifiControlStatus").textContent = "MQTT chưa kết nối; không thể gửi lệnh xóa Wi-Fi.";
+            return;
+        }
+
+        const command = { action: "clear_wifi" };
+        client.publish(controlTopic, JSON.stringify(command), { qos: 1 }, error => {
+            const statusEl = document.getElementById("wifiControlStatus");
+            if (error) {
+                statusEl.textContent = "Gửi lệnh xóa Wi-Fi thất bại.";
+            } else {
+                statusEl.textContent = "Đã gửi lệnh xóa Wi-Fi. ESP32 đang ngắt kết nối và chuyển sang chế độ AP (Greenhouse-Setup)...";
+            }
+        });
+    });
+
+    // ============================================================
+    // HISTORY
+    // ============================================================
+    const MAX_HISTORY = 1000;
+    let history = [];
+    try {
+        history = JSON.parse(localStorage.getItem("greenhouseHistory") || "[]");
+        if (!Array.isArray(history)) history = [];
+    } catch (error) {
+        console.error("Could not load history:", error);
+        history = [];
+    }
+
+    function saveHistory() {
+        localStorage.setItem("greenhouseHistory", JSON.stringify(history));
+    }
+
+    // ============================================================
+    // HELPERS
+    // ============================================================
+    function average(values) {
+        if (!values.length) return null;
+        return values.reduce((a, b) => a + b, 0) / values.length;
+    }
+
+    function fixed(value, digits = 1) { return Number(value).toFixed(digits); }
+
+    function lightLabel(value) {
+        if (Number(value) === 0) return "Trời tối";
+        if (Number(value) === 1) return "Trời sáng";
+        return "--";
+    }
+
+    function getLabels() { return history.map(item => item.time); }
+    function getTemps() { return history.map(item => item.temp); }
+    function getHums() { return history.map(item => item.hum); }
+    function getSoils() { return history.map(item => item.soil); }
+    function getLights() { return history.map(item => item.light); }
+
+    // ============================================================
+    // CHART OPTIONS & CHARTS
+    // ============================================================
+    const chartOptions = {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: { legend: { display: true } }
+    };
+
+    const temperatureChart = new Chart(document.getElementById("temperatureChart"), {
+        type: "line",
+        data: { labels: getLabels(), datasets: [{ label: "Nhiệt độ (°C)", data: getTemps(), tension: 0.25, borderColor: '#ef4444', borderWidth: 2, pointRadius: 2, fill: false }] },
+        options: chartOptions
+    });
+
+    const humidityChart = new Chart(document.getElementById("humidityChart"), {
+        type: "line",
+        data: { labels: getLabels(), datasets: [{ label: "Độ ẩm không khí (%)", data: getHums(), tension: 0.25, borderColor: '#3b82f6', backgroundColor: 'rgba(59, 130, 246, 0.2)', borderWidth: 2, pointRadius: 2, fill: true }] },
+        options: chartOptions
+    });
+
+    const soilChart = new Chart(document.getElementById("soilChart"), {
+        type: "bar",
+        data: { labels: getLabels(), datasets: [{ label: "Độ ẩm đất (%)", data: getSoils(), backgroundColor: '#10b981', borderRadius: 4 }] },
+        options: chartOptions
+    });
+
+    const lightChart = new Chart(document.getElementById("lightChart"), {
+        type: "line",
+        data: { labels: getLabels(), datasets: [{ label: "Trạng thái ánh sáng (0 = Trời tối, 1 = Trời sáng)", data: getLights(), borderColor: '#eab308', backgroundColor: '#eab308', showLine: false, pointRadius: 4, pointHoverRadius: 6 }] },
+        options: {
+            ...chartOptions,
+            scales: { y: { min: 0, max: 1, ticks: { stepSize: 1, callback: v => Number(v) === 0 ? "Trời tối" : Number(v) === 1 ? "Trời sáng" : v } } },
+            plugins: { ...chartOptions.plugins, tooltip: { callbacks: { label: ctx => " " + lightLabel(ctx.raw) } } }
+        }
+    });
+
+    // ============================================================
+    // FOUR SENSOR GAUGES - FOUR DISTINCT SHAPES
+    // ============================================================
+
+    // 1. Nhiệt độ: speedometer bán nguyệt, ba vùng xanh/vàng/đỏ và kim chỉ 0-50°C.
+    function createTemperatureGauge(elementId) {
+        const chart = echarts.init(document.getElementById(elementId));
+        chart.setOption({
+            series: [{
+                type: 'gauge', startAngle: 180, endAngle: 0, min: 0, max: 50,
+                radius: '94%', center: ['50%', '78%'],
+                axisLine: { lineStyle: { width: 19, color: [[0.45, '#16a34a'], [0.75, '#facc15'], [1, '#ef4444']] } },
+                pointer: { show: true, icon: 'path://M0 0 L-5 0 L0 -78 L5 0 Z', length: '68%', width: 8, itemStyle: { color: '#111827' } },
+                anchor: { show: true, size: 13, itemStyle: { color: '#fff', borderColor: '#111827', borderWidth: 3 } },
+                axisTick: { distance: -25, length: 5, lineStyle: { color: '#334155', width: 1 } },
+                splitLine: { distance: -27, length: 10, lineStyle: { color: '#334155', width: 2 } },
+                axisLabel: { distance: 13, color: '#475569', fontSize: 10 },
+                detail: { show: false }, data: [{ value: 0 }]
+            }]
+        });
+        return chart;
+    }
+
+    // 2. Độ ẩm không khí: ba vòng cung đồng tâm cùng biểu diễn mức ẩm 0-100%.
+    function createHumidityGauge(elementId) {
+        const chart = echarts.init(document.getElementById(elementId));
+        const rings = [
+            { radius: '92%', width: 11, color: '#38bdf8' },
+            { radius: '70%', width: 11, color: '#22c55e' },
+            { radius: '48%', width: 11, color: '#0f766e' }
+        ];
+        chart.setOption({
+            series: rings.map(ring => ({
+                type: 'gauge', startAngle: 90, endAngle: -270, min: 0, max: 100,
+                radius: ring.radius, center: ['50%', '50%'],
+                progress: { show: true, width: ring.width, roundCap: true, itemStyle: { color: ring.color } },
+                axisLine: { lineStyle: { width: ring.width, color: [[1, '#e5e7eb']] } },
+                pointer: { show: false }, axisTick: { show: false }, splitLine: { show: false },
+                axisLabel: { show: false }, detail: { show: false }, title: { show: false },
+                data: [{ value: 0 }]
+            }))
+        });
+        return chart;
+    }
+
+    const temperatureGauge = createTemperatureGauge("temperatureGauge");
+    const humidityGauge = createHumidityGauge("humidityGauge");
+
+    function updateTemperatureGauge(value) {
+        const number = Number(value);
+        const valueElement = document.getElementById("gaugeTemperature");
+        const statusElement = document.getElementById("temperatureGaugeStatus");
+        if (!Number.isFinite(number)) {
+            valueElement.innerText = "--";
+            statusElement.innerText = "Chưa có dữ liệu";
+            temperatureGauge.setOption({ series: [{ data: [{ value: 0 }] }] });
+            return;
+        }
+        valueElement.innerText = fixed(number);
+        statusElement.innerText = number < 25 ? "Mức thấp" : number < 35 ? "Mức cần chú ý" : "Nhiệt độ cao";
+        temperatureGauge.setOption({ series: [{ data: [{ value: Math.max(0, Math.min(50, number)) }] }] });
+    }
+
+    function updateHumidityGauge(value) {
+        const number = Number(value);
+        const valueElement = document.getElementById("gaugeHumidity");
+        const statusElement = document.getElementById("humidityGaugeStatus");
+        if (!Number.isFinite(number)) {
+            valueElement.innerText = "--";
+            statusElement.innerText = "Chưa có dữ liệu";
+            humidityGauge.setOption({ series: [0, 1, 2].map(() => ({ data: [{ value: 0 }] })) });
+            return;
+        }
+        const clamped = Math.max(0, Math.min(100, number));
+        valueElement.innerText = fixed(number);
+        statusElement.innerText = number < 60 ? "Độ ẩm vừa/thấp" : number < 80 ? "Độ ẩm cao" : "Độ ẩm rất cao";
+        humidityGauge.setOption({ series: [0, 1, 2].map(() => ({ data: [{ value: clamped }] })) });
+    }
+
+    // 3. Độ ẩm đất: nhiệt kế đứng, vùng khô/vừa/tốt/quá ẩm và vạch chỉ báo di chuyển.
+    function updateSoilGauge(value) {
+        const number = Number(value);
+        const valueElement = document.getElementById("gaugeSoil");
+        const statusElement = document.getElementById("soilGaugeStatus");
+        const gauge = document.getElementById("soilGauge");
+        const pointer = document.getElementById("soilPointer");
+        if (!Number.isFinite(number)) {
+            valueElement.innerText = "--";
+            statusElement.innerText = "Chưa có dữ liệu";
+            gauge.style.setProperty('--soil-level', '0%');
+            pointer.style.display = 'none';
+            return;
+        }
+        const clamped = Math.max(0, Math.min(100, number));
+        valueElement.innerText = fixed(number);
+        statusElement.innerText = number < 35 ? "Đất khô" : number < 70 ? "Độ ẩm phù hợp" : "Đất quá ẩm";
+        gauge.style.setProperty('--soil-level', `${clamped}%`);
+        pointer.style.display = 'block';
+    }
+
+    // 4. Ánh sáng: chỉ báo hai trạng thái tách biệt, không giả lập giá trị analog.
+    function updateLightGauge(value) {
+        const n = Number(value);
+        const label = document.getElementById("gaugeLightLabel");
+        const status = document.getElementById("lightGaugeStatus");
+        const raw = document.getElementById("light");
+        const gauge = document.getElementById("lightGauge");
+        const symbol = document.getElementById("lightStateSymbol");
+        if (!Number.isFinite(n) || (n !== 0 && n !== 1)) {
+            label.innerText = "--";
+            status.innerText = "Chưa có dữ liệu";
+            raw.innerText = "--";
+            gauge.classList.remove("is-dark", "is-bright");
+            symbol.innerText = "☼";
+            return;
+        }
+        const dark = n === 0;
+        label.innerText = dark ? "TỐI" : "SÁNG";
+        label.style.color = dark ? "#1e3a8a" : "#a16207";
+        status.innerText = dark ? "Trời tối" : "Trời sáng";
+        raw.innerText = dark ? "Trời tối" : "Trời sáng";
+        gauge.classList.toggle("is-dark", dark);
+        gauge.classList.toggle("is-bright", !dark);
+        symbol.innerText = dark ? "☾" : "☀";
+    }
+
+    window.addEventListener("resize", () => {
+        temperatureGauge.resize();
+        humidityGauge.resize();
+    });
+
+    function updateCharts() {
+        const labels = getLabels();
+        temperatureChart.data.labels = labels; temperatureChart.data.datasets[0].data = getTemps(); temperatureChart.update();
+        humidityChart.data.labels = labels; humidityChart.data.datasets[0].data = getHums(); humidityChart.update();
+        soilChart.data.labels = labels; soilChart.data.datasets[0].data = getSoils(); soilChart.update();
+        lightChart.data.labels = labels; lightChart.data.datasets[0].data = getLights(); lightChart.update();
+    }
+
+    // ============================================================
+    // THRESHOLDS CONFIG & ACTUATORS PANEL
+    // ============================================================
+    function readConfigInputs() {
+        return {
+            humidity_target: Number(document.getElementById("humidityTarget").value),
+            humidity_deadband: Number(document.getElementById("humidityDeadband").value),
+            temperature_target: Number(document.getElementById("temperatureTarget").value),
+            temperature_deadband: Number(document.getElementById("temperatureDeadband").value),
+            soil_target: Number(document.getElementById("soilTarget").value),
+            soil_deadband: Number(document.getElementById("soilDeadband").value)
+        };
+    }
+
+    function validateConfig(c) {
+        const fields = ["humidity_target", "humidity_deadband", "temperature_target", "temperature_deadband", "soil_target", "soil_deadband"];
+        if (fields.some(k => !Number.isFinite(c[k]))) return "Hãy nhập đầy đủ các giá trị số.";
+        if (c.humidity_target < 0 || c.humidity_target > 100 || c.humidity_deadband < 0 || c.humidity_deadband > 100) return "Độ ẩm không khí và biên độ trễ phải nằm trong 0–100%.";
+        if (c.humidity_target - c.humidity_deadband < 0) return "Ngưỡng bật phun sương bị nhỏ hơn 0%. Hãy giảm biên độ trễ hoặc tăng mục tiêu.";
+        if (c.temperature_target < 0 || c.temperature_target > 50 || c.temperature_deadband < 0 || c.temperature_deadband > 50) return "Nhiệt độ và biên độ trễ phải nằm trong 0–50°C.";
+        if (c.temperature_target + c.temperature_deadband > 50) return "Ngưỡng bật quạt vượt thang đo 50°C. Hãy giảm biên độ trễ hoặc mục tiêu.";
+        if (c.soil_target < 0 || c.soil_target > 100 || c.soil_deadband < 0 || c.soil_deadband > 100) return "Độ ẩm đất và biên độ trễ phải nằm trong 0–100%.";
+        if (c.soil_target - c.soil_deadband < 0) return "Ngưỡng bật máy bơm bị nhỏ hơn 0%. Hãy giảm biên độ trễ hoặc tăng mục tiêu.";
+        return null;
+    }
+
+    function renderDerived() {
+        const c = readConfigInputs();
+        document.getElementById("mistDerived").textContent = `BẬT khi < ${(c.humidity_target-c.humidity_deadband).toFixed(1)}%; TẮT khi ≥ ${c.humidity_target.toFixed(1)}%.`;
+        document.getElementById("fanDerived").textContent = `BẬT khi > ${(c.temperature_target+c.temperature_deadband).toFixed(1)}°C; TẮT khi ≤ ${c.temperature_target.toFixed(1)}°C.`;
+        document.getElementById("pumpDerived").textContent = `BẬT khi < ${(c.soil_target-c.soil_deadband).toFixed(1)}%; TẮT khi ≥ ${c.soil_target.toFixed(1)}%.`;
+    }
+
+    function fillConfigInputs(c) {
+        const map = {humidity_target:"humidityTarget", humidity_deadband:"humidityDeadband", temperature_target:"temperatureTarget", temperature_deadband:"temperatureDeadband", soil_target:"soilTarget", soil_deadband:"soilDeadband"};
+        for (const [key, id] of Object.entries(map)) if (Number.isFinite(Number(c[key]))) document.getElementById(id).value = c[key];
+        renderDerived();
+    }
+
+    function configStatus(text) { document.getElementById("configStatus").textContent = text; }
+
+    function renderLampControl() {
+        const autoBtn = document.getElementById("lampAutoBtn");
+        const manBtn = document.getElementById("lampManualBtn");
+        const onBtn = document.getElementById("lampOnBtn");
+        const offBtn = document.getElementById("lampOffBtn");
+        
+        if (!autoBtn || !manBtn || !onBtn || !offBtn) return;
+
+        const auto = confirmedLightMode === "auto";
+        const manual = confirmedLightMode === "manual";
+        autoBtn.className = auto ? "primary-btn" : "secondary-btn";
+        manBtn.className = manual ? "primary-btn" : "secondary-btn";
+        onBtn.disabled = !manual || !client.connected;
+        offBtn.disabled = !manual || !client.connected;
+        
+        const modeText = auto ? "TỰ ĐỘNG" : manual ? "THỦ CÔNG" : "chưa xác định";
+        const lampText = confirmedLampState === true ? "BẬT" : confirmedLampState === false ? "TẮT" : "chưa xác định";
+        document.getElementById("lampControlStatus").textContent = `ESP32 xác nhận: chế độ ${modeText}; đèn ${lampText}.`;
+    }
+
+    function sendLampCommand(command, description) {
+        if (!client.connected) {
+            document.getElementById("lampControlStatus").textContent = "MQTT chưa kết nối; chưa gửi lệnh đến ESP32.";
+            return;
+        }
+        client.publish(controlTopic, JSON.stringify(command), {qos: 1}, error => {
+            document.getElementById("lampControlStatus").textContent = error
+                ? `Gửi lệnh thất bại: ${description}.`
+                : `Đã gửi lệnh ${description}; đang chờ trạng thái xác nhận từ ESP32...`;
+        });
+    }
+
+    function renderActuatorControl(name, label) {
+        const state = confirmedActuators[name];
+        const autoBtn = document.getElementById(`${name}AutoBtn`);
+        const manualBtn = document.getElementById(`${name}ManualBtn`);
+        const onBtn = document.getElementById(`${name}OnBtn`);
+        const offBtn = document.getElementById(`${name}OffBtn`);
+        const status = document.getElementById(`${name}ControlStatus`);
+        if (!autoBtn || !manualBtn || !onBtn || !offBtn || !status) return;
+        const auto = state.mode === "auto";
+        const manual = state.mode === "manual";
+        autoBtn.className = auto ? "primary-btn" : "secondary-btn";
+        manualBtn.className = manual ? "primary-btn" : "secondary-btn";
+        onBtn.disabled = !manual || !client.connected;
+        offBtn.disabled = !manual || !client.connected;
+        const modeText = auto ? "TỰ ĐỘNG" : manual ? "THỦ CÔNG" : "chưa xác định";
+        const stateText = state.state === true ? "BẬT" : state.state === false ? "TẮT" : "chưa xác định";
+        status.textContent = `ESP32 xác nhận: chế độ ${modeText}; ${label} ${stateText}.`;
+    }
+
+    function sendActuatorCommand(name, command, description, label) {
+        const status = document.getElementById(`${name}ControlStatus`);
+        if (!client.connected) {
+            status.textContent = "MQTT chưa kết nối; chưa gửi lệnh đến ESP32.";
+            return;
+        }
+        const sentAt = Date.now();
+        const stateAtSend = lastActuatorStateAt;
+        client.publish(controlTopic, JSON.stringify(command), {qos: 1}, error => {
+            if (error) {
+                status.textContent = `Gửi lệnh thất bại: ${description}.`;
+                console.error("MQTT publish lỗi:", description, error);
+                return;
+            }
+            console.log("Đã publish lệnh điều khiển:", controlTopic, command);
+            // Đợi phản hồi state trước; chỉ hiện trạng thái chờ nếu ESP32 chưa cập nhật mode/state.
+            setTimeout(() => {
+                if (lastActuatorStateAt !== stateAtSend) return; // ESP32 da phan hoi, khong ghi de trang thai xac nhan.
+                status.textContent = `Đã gửi lệnh ${description}; đang chờ ESP32 xác nhận...`;
+            }, 450);
+        });
+    }
+
+    for (const [name, label] of [["mist", "phun sương"], ["fan", "quạt"], ["pump", "máy bơm"]]) {
+        document.getElementById(`${name}AutoBtn`)?.addEventListener("click", () => sendActuatorCommand(name, {[`${name}_mode`]:"auto"}, `chuyển ${label} sang TỰ ĐỘNG`, label));
+        document.getElementById(`${name}ManualBtn`)?.addEventListener("click", () => sendActuatorCommand(name, {[`${name}_mode`]:"manual"}, `chuyển ${label} sang THỦ CÔNG`, label));
+        document.getElementById(`${name}OnBtn`)?.addEventListener("click", () => sendActuatorCommand(name, {[name]:1}, `BẬT ${label}`, label));
+        document.getElementById(`${name}OffBtn`)?.addEventListener("click", () => sendActuatorCommand(name, {[name]:0}, `TẮT ${label}`, label));
+    }
+
+    // Gán Event Listeners
+    document.getElementById("lampAutoBtn")?.addEventListener("click", () => sendLampCommand({light_mode:"auto"}, "chuyển sang TỰ ĐỘNG"));
+    document.getElementById("lampManualBtn")?.addEventListener("click", () => sendLampCommand({light_mode:"manual"}, "chuyển sang THỦ CÔNG"));
+    document.getElementById("lampOnBtn")?.addEventListener("click", () => sendLampCommand({lamp:1}, "BẬT đèn"));
+    document.getElementById("lampOffBtn")?.addEventListener("click", () => sendLampCommand({lamp:0}, "TẮT đèn"));
+
+    function sendPendingConfig(isRetry = false) {
+        if (!pendingConfig) return;
+        if (!client.connected) { configStatus("MQTT đang ngoại tuyến. Cấu hình chưa được xác nhận; kết nối lại rồi thử gửi lại."); return; }
+        client.publish(controlTopic, JSON.stringify(pendingConfig), {qos: 1}, error => {
+            if (error) configStatus("Không gửi được bản tin cấu hình. Chưa xác nhận ESP32 đã áp dụng.");
+            else configStatus(`${isRetry ? "Đã gửi lại" : "Đã gửi"} cấu hình ${pendingConfig.config_id}. Đang chờ ESP32 xác nhận tối đa 5 giây...`);
+        });
+        document.getElementById("retryConfigBtn").disabled = false;
+        if (pendingConfigTimer) clearTimeout(pendingConfigTimer);
+        pendingConfigTimer = setTimeout(() => {
+            if (pendingConfig) configStatus(`Chưa xác nhận cấu hình ${pendingConfig.config_id} sau 5 giây. Có thể ESP32 đã áp dụng nhưng ACK bị trễ/mất; hãy dùng “Gửi lại cấu hình đang chờ” để thử lại cùng ID.`);
+        }, CONFIG_TIMEOUT_MS);
+    }
+
+    document.getElementById("applyConfigBtn")?.addEventListener("click", () => {
+        const c = readConfigInputs();
+        const error = validateConfig(c);
+        if (error) { configStatus("Cấu hình không hợp lệ: " + error); return; }
+        if (!client.connected) { configStatus("MQTT chưa kết nối. Chưa gửi cấu hình."); return; }
+        if (pendingConfigTimer) clearTimeout(pendingConfigTimer);
+        pendingConfig = {config_id: `cfg_${Date.now()}_${Math.random().toString(16).slice(2,8)}`, ...c};
+        sendPendingConfig(false);
+    });
+    
+    document.getElementById("retryConfigBtn")?.addEventListener("click", () => sendPendingConfig(true));
+    document.getElementById("requestConfigBtn")?.addEventListener("click", () => {
+        if (!client.connected) { configStatus("MQTT chưa kết nối. Không thể đọc cấu hình ESP32."); return; }
+        client.publish(getConfigTopic, JSON.stringify({request_id:`get_${Date.now()}`}), {qos:1});
+        configStatus("Đã yêu cầu cấu hình đang hoạt động từ ESP32; đang chờ phản hồi...");
+    });
+    
+    ["humidityTarget","humidityDeadband","temperatureTarget","temperatureDeadband","soilTarget","soilDeadband"].forEach(id => {
+        document.getElementById(id)?.addEventListener("input", renderDerived);
+    });
+    renderDerived();
+
+    function handleConfigMessage(receivedTopic, data) {
+        if (receivedTopic === ackTopic) {
+            if (data.config_id === "clear_wifi" && data.status === "applied") {
+                const statusEl = document.getElementById("wifiControlStatus");
+                if (statusEl) statusEl.textContent = "ESP32 xác nhận đã xóa Wi-Fi và đang chuyển sang AP Mode.";
+                return;
+            }
+
+            if (!pendingConfig || data.config_id !== pendingConfig.config_id) return;
+            if (pendingConfigTimer) clearTimeout(pendingConfigTimer);
+            if (data.status === "applied") {
+                activeConfig = {...pendingConfig};
+                lastConfigId = pendingConfig.config_id;
+                configStatus(`ESP32 đã xác nhận áp dụng và lưu cấu hình ${data.config_id}.`);
+                pendingConfig = null;
+                const retryBtn = document.getElementById("retryConfigBtn");
+                if (retryBtn) retryBtn.disabled = true;
+            } else {
+                configStatus(`ESP32 từ chối cấu hình ${data.config_id}: ${data.reason || "lý do chưa rõ"}. Cấu hình cũ vẫn được giữ.`);
+            }
+        } else if (receivedTopic === stateTopic) {
+            console.log("Nhận trạng thái từ ESP32:", data);
+            lastActuatorStateAt = Date.now();
+            for (const name of ["mist", "fan", "pump"]) {
+                const modeKey = `${name}_mode`;
+                if (data[modeKey] === "auto" || data[modeKey] === "manual") {
+                    confirmedActuators[name].mode = data[modeKey];
+                }
+                if (data[name] === true || data[name] === 1) confirmedActuators[name].state = true;
+                else if (data[name] === false || data[name] === 0) confirmedActuators[name].state = false;
+                renderActuatorControl(name, name === "mist" ? "phun sương" : name === "fan" ? "quạt" : "máy bơm");
+            }
+            if (data.light_mode === "auto" || data.light_mode === "manual") {
+                confirmedLightMode = data.light_mode;
+                if (data.lamp === true || data.lamp === 1) confirmedLampState = true;
+                else if (data.lamp === false || data.lamp === 0) confirmedLampState = false;
+                renderLampControl();
+                updateActuatorStatus("lampStatus", confirmedLampState);
+            }
+            if (data.status === "ok" && data.config) {
+                activeConfig = data.config;
+                fillConfigInputs(data.config);
+                configStatus(`Đã đồng bộ cấu hình đang hoạt động từ ESP32${data.config_id ? ` (ID ${data.config_id})` : ""}. Các ô trên trang hiện hiển thị cấu hình ESP32 báo về.`);
+            } else {
+                configStatus("ESP32 phản hồi trạng thái cấu hình không hợp lệ.");
+            }
+        }
+    }
+
+    // ============================================================
+    // MAIN RENDER UPDATE
+    // ============================================================
+    function refreshDashboard() {
+        updateCharts();
+        updateStatistics();
+    }
+
+    function updateStatistics() {
+        const temps = getTemps(); const hums = getHums(); const soils = getSoils();
+        const countEl = document.getElementById("measurementCount");
+        if (countEl) countEl.innerText = history.length;
+
+        if (!temps.length) {
+            if (document.getElementById("avgTemp")) document.getElementById("avgTemp").innerText = "--";
+            if (document.getElementById("avgHum")) document.getElementById("avgHum").innerText = "--";
+            if (document.getElementById("avgSoil")) document.getElementById("avgSoil").innerText = "--";
+            return;
+        }
+
+        if (document.getElementById("avgTemp")) document.getElementById("avgTemp").innerText = fixed(average(temps)) + " °C";
+        if (document.getElementById("avgHum")) document.getElementById("avgHum").innerText = fixed(average(hums)) + " %";
+        if (document.getElementById("avgSoil") && soils.length) document.getElementById("avgSoil").innerText = fixed(average(soils)) + " %";
+    }
+
+    function updateActuatorStatus(elementId, value) {
+        const element = document.getElementById(elementId);
+        if (!element) return;
+        if (value === true || value === 1 || value === "ON" || value === "on") {
+            element.innerText = "BẬT"; element.className = "device-status on";
+        } else if (value === false || value === 0 || value === "OFF" || value === "off") {
+            element.innerText = "TẮT"; element.className = "device-status off";
+        } else {
+            element.innerText = "--"; element.className = "device-status off";
+        }
+    }
+
+    function addMeasurement(data) {
+        const temp = Number(data.temp); const hum = Number(data.hum);
+        const soil = Number(data.soil); const light = Number(data.light);
+
+        if (!Number.isFinite(temp) || !Number.isFinite(hum)) return;
+
+        const now = new Date();
+        history.push({
+            timestamp: now.getTime(), time: now.toLocaleTimeString(), date: now.toLocaleDateString(),
+            temp: temp, hum: hum, soil: Number.isFinite(soil) ? soil : null,
+            light: Number.isFinite(light) ? light : null, device: data.device || "ESP32-S3"
+        });
+
+        if (history.length > MAX_HISTORY) history = history.slice(-MAX_HISTORY);
+        saveHistory();
+        refreshDashboard();
+
+        updateTemperatureGauge(temp); updateHumidityGauge(hum);
+        updateSoilGauge(Number.isFinite(soil) ? soil : NaN);
+        updateLightGauge(Number.isFinite(light) ? light : NaN);
+
+        if (document.getElementById("device")) document.getElementById("device").innerText = data.device || "ESP32-S3";
+        if (document.getElementById("lastUpdate")) document.getElementById("lastUpdate").innerText = now.toLocaleTimeString();
+
+        updateActuatorStatus("pumpStatus", data.pump);
+        updateActuatorStatus("fanStatus", data.fan);
+        updateActuatorStatus("mistStatus", data.mist);
+        updateActuatorStatus("lampStatus", data.lamp);
+    }
+
+    // ============================================================
+    // MQTT CONNECTION & LISTENERS
+    // ============================================================
+    client.on("connect", function () {
+        console.log("Đã kết nối MQTT.");
+        document.getElementById("status").innerText = "🟢 MQTT: Đã kết nối";
+        renderLampControl();
+        for (const [name, label] of [["mist", "phun sương"], ["fan", "quạt"], ["pump", "máy bơm"]]) renderActuatorControl(name, label);
+        client.subscribe([topic, ackTopic, stateTopic], function (error) {
+            if (error) {
+                console.error("Lỗi đăng ký chủ đề:", error);
+                document.getElementById("status").innerText = "🔴 MQTT: Lỗi đăng ký chủ đề";
+            } else {
+                console.log("Đã đăng ký các chủ đề giám sát và cấu hình.");
+                client.publish(getConfigTopic, JSON.stringify({request_id:`get_${Date.now()}`}), {qos:1});
+            }
+        });
+    });
+
+    client.on("message", function (receivedTopic, message) {
+        try {
+            const data = JSON.parse(message.toString());
+            if (receivedTopic === ackTopic || receivedTopic === stateTopic) {
+                handleConfigMessage(receivedTopic, data);
+            } else if (receivedTopic === topic) {
+                addMeasurement(data);
+            }
+        } catch (error) {
+            console.error("Lỗi phân tích JSON:", error);
+        }
+    });
+
+    client.on("reconnect", () => { document.getElementById("status").innerText = "🟡 MQTT: Đang kết nối lại..."; renderLampControl(); for (const [name, label] of [["mist", "phun sương"], ["fan", "quạt"], ["pump", "máy bơm"]]) renderActuatorControl(name, label); });
+    client.on("offline", () => { document.getElementById("status").innerText = "🟠 MQTT: Ngoại tuyến"; renderLampControl(); for (const [name, label] of [["mist", "phun sương"], ["fan", "quạt"], ["pump", "máy bơm"]]) renderActuatorControl(name, label); });
+    client.on("error", (err) => { console.error("Lỗi MQTT:", err); document.getElementById("status").innerText = "🔴 MQTT: Có lỗi"; });
+    client.on("close", () => { document.getElementById("status").innerText = "🔴 MQTT: Mất kết nối"; renderLampControl(); for (const [name, label] of [["mist", "phun sương"], ["fan", "quạt"], ["pump", "máy bơm"]]) renderActuatorControl(name, label); });
+
+    // Khởi tạo hiển thị ban đầu
+    refreshDashboard();
+    if (history.length) {
+        const latest = history[history.length - 1];
+        updateTemperatureGauge(Number(latest.temp)); updateHumidityGauge(Number(latest.hum));
+        updateSoilGauge(latest.soil == null ? NaN : Number(latest.soil));
+        updateLightGauge(latest.light == null ? NaN : Number(latest.light));
+    } else {
+        updateTemperatureGauge(NaN); updateHumidityGauge(NaN); updateSoilGauge(NaN); updateLightGauge(NaN);
+    }
+</script>
+</body>
+</html>
